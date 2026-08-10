@@ -1,8 +1,10 @@
 # Cohorly Go SDK
 
 The official server-side Go SDK for [Cohorly](https://github.com/cohorly/cohorly),
-a self-hosted product analytics platform. The API mirrors the official Mixpanel
+a hosted product analytics platform. The API mirrors the official Mixpanel
 Go SDK, so migrating code is mostly a matter of swapping the import.
+
+**Documentation:** [Go SDK reference](https://cohorly-docs.velloalabs.com/sdks/go) · [Quickstart](https://cohorly-docs.velloalabs.com/quickstart) · [HTTP API](https://cohorly-docs.velloalabs.com/api/ingestion)
 
 - Zero dependencies (stdlib only), Go 1.22+.
 - Synchronous, context-based `Client` for tracking, profiles and aliasing.
@@ -28,7 +30,7 @@ import (
 
 func main() {
 	client := cohorly.NewClient("YOUR_PROJECT_TOKEN",
-		cohorly.WithAPIHost("http://localhost:4000"))
+		cohorly.WithAPIHost("https://cohorly-service.velloalabs.com"))
 
 	ctx := context.Background()
 	err := client.Track(ctx, []*cohorly.Event{
@@ -129,6 +131,81 @@ client.PeopleIncrement(ctx, "user-1", map[string]float64{"logins": 1})
 client.PeopleUnset(ctx, "user-1", []string{"plan"})
 client.PeopleDelete(ctx, "user-1") // deletes the profile, keeps events
 ```
+
+> Note: `PeopleUnset`/`PeopleDelete` are destructive and gated server-side:
+> the server refuses them on the project token alone (they need an org-owner
+> or superadmin `Authorization` credential this SDK does not send) and
+> answers HTTP 200 with `{"status": 0, ..., "refused"}`. Use the dashboard or
+> the admin privacy API for profile removal.
+
+## Feature flags
+
+Server-side evaluation is never cached: every call is a direct request to
+`POST /flags/evaluate`, so a flag flipped in the dashboard takes effect on the
+next call.
+
+```go
+if on, err := client.IsFeatureEnabled(ctx, "new-nav", "user-1"); err == nil && on {
+	// ...
+}
+
+// Variant wins when set: branch on it for multivariate flags, and use
+// `enabled` only for boolean flags (variant "").
+variant, enabled, err := client.GetFeatureFlag(ctx, "cta-color", "user-1")
+
+// Raw JSON payload of the served variant, nil when there is none.
+raw, err := client.GetFeatureFlagPayload(ctx, "cta-color", "user-1")
+
+// Every flag in the project, keyed by flag key.
+flags, err := client.GetAllFlags(ctx, "user-1") // map[string]cohorly.FlagResult
+```
+
+An unknown flag is not an error: it evaluates to disabled, no variant, no
+payload. Only transport and non-2xx responses return an error.
+
+### Local evaluation
+
+With a flag secret the client polls `GET /flags/local-evaluation` in the
+background (default every 30s) and evaluates flags in-process, at zero request
+latency. The flag secret is minted in the dashboard, is per-project and
+revocable, and is distinct from the project token - it authorizes that one
+endpoint and nothing else.
+
+```go
+client := cohorly.NewClient("PROJECT_TOKEN",
+	cohorly.WithFlagSecret("FLAG_SECRET"),
+	cohorly.WithFlagPollInterval(30*time.Second))
+defer client.Close() // stops the background poller
+```
+
+Two things to know (ADR-0011):
+
+- Local evaluation buckets on the **raw** distinct id - the identity graph
+  lives on the server. Pass the identified user id, as you would anyway for a
+  server-side SDK.
+- A flag whose rules reference a cohort cannot be evaluated in-process and
+  keeps falling back to `POST /flags/evaluate` per call. `GetAllFlags` makes at
+  most one request for those, and on failure returns the locally evaluated
+  flags plus a non-nil error - the remote flags are absent from the map rather
+  than reported disabled, so check the error before reading a missing key as
+  "off".
+
+A failed poll keeps the last definitions: stale targeting beats no targeting.
+A flag edit takes up to one poll interval to propagate; drop the flag secret
+when immediacy matters more than latency.
+
+### Exposure events
+
+Pass `cohorly.WithExposureEvent()` to a single-flag read to track a
+`$feature_flag_called` event with `$feature_flag` and `$feature_flag_response`
+(the variant, or the enabled state for boolean flags):
+
+```go
+on, err := client.IsFeatureEnabled(ctx, "new-nav", "user-1", cohorly.WithExposureEvent())
+```
+
+It is opt-in per call, best effort (a failed send never fails the flag read),
+and never emitted by `GetAllFlags`.
 
 ## Error handling
 
