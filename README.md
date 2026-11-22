@@ -1,12 +1,24 @@
 # Cohorly Go SDK
 
+<!-- cohorly-mirror-notice:start -->
+> **This repository is a read-only mirror** of a private monorepo. Its
+> contents are generated on every release, so changes made here would be
+> overwritten.
+>
+> - Pull requests are not accepted for now.
+> - Bugs and questions: open an issue in this repository.
+> - Security vulnerabilities: follow [SECURITY.md](./SECURITY.md). Do not open
+>   a public issue.
+<!-- cohorly-mirror-notice:end -->
+
+
 The official server-side Go SDK for [Cohorly](https://github.com/cohorly/cohorly),
 a hosted product analytics platform. The API mirrors the official Mixpanel
 Go SDK, so migrating code is mostly a matter of swapping the import.
 
 **Documentation:** [Go SDK reference](https://cohorly-docs.velloalabs.com/sdks/go) · [Quickstart](https://cohorly-docs.velloalabs.com/quickstart) · [HTTP API](https://cohorly-docs.velloalabs.com/api/ingestion)
 
-- Zero dependencies (stdlib only), Go 1.22+.
+- Zero dependencies (stdlib only), Go 1.25+.
 - Synchronous, context-based `Client` for tracking, profiles and aliasing.
 - Optional `BufferedClient` with a background flush loop and the shared
   Cohorly SDK retry contract.
@@ -235,5 +247,3 @@ if errors.As(err, &httpErr) && httpErr.Status == 429 {
   takes `map[string]float64`.
 - No `Import`, groups, or export APIs (not part of the Cohorly server).
 - Adds `BufferedClient` (mixpanel-go is synchronous only).
-
-See [PLAN.md](./PLAN.md) for the full mapping.

@@ -1,3 +1,3 @@
 module github.com/cohorly-io/cohorly-go
 
-go 1.22
+go 1.25
